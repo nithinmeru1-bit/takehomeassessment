@@ -1,6 +1,6 @@
 # ParikshaHub
 
-ParikshaHub is a runnable full-stack prototype for the Algohire Software Engineer take-home. It is intentionally a small, explainable slice of the examination lifecycle—not a claim that all 18 assessment scenarios are implemented.
+ParikshaHub is a runnable full-stack prototype for the Algohire Software Engineer take-home. It demonstrates exam application intake, payment callbacks, deterministic seat allocation, OMR scoring and result publication. It is intentionally a small, explainable slice of the examination lifecycle—not a claim that all 18 assessment scenarios are implemented or load-tested for 9 lakh applicants.
 
 ## Run locally
 
