@@ -1,0 +1,194 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  WAIVED
+  FAILED
+}
+
+enum SheetStatus {
+  UPLOADED
+  NEEDS_REVIEW
+  SCORED
+  FLAGGED_ABSENT
+}
+
+model Applicant {
+  id                String        @id @default(cuid())
+  applicationNumber String        @unique
+  fullName          String
+  email             String
+  dateOfBirth       DateTime
+  appliedAt         DateTime      @default(now())
+  preferences       String[]
+  wheelchair        Boolean       @default(false)
+  needsScribe       Boolean       @default(false)
+  feeWaiver         Boolean       @default(false)
+  paymentStatus     PaymentStatus @default(PENDING)
+  payment           Payment?
+  allocation        Allocation?
+  sheets            AnswerSheet[]
+  results           Result[]
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([appliedAt, id])
+}
+
+model Payment {
+  id          String            @id @default(cuid())
+  applicantId String            @unique
+  amountPaise Int
+  status      PaymentStatus     @default(PENDING)
+  gatewayRef  String?           @unique
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  applicant   Applicant         @relation(fields: [applicantId], references: [id])
+  callbacks   PaymentCallback[]
+}
+
+model PaymentCallback {
+  id         String   @id @default(cuid())
+  paymentId  String
+  eventId    String
+  status     String
+  gatewayRef String
+  receivedAt DateTime @default(now())
+  payment    Payment  @relation(fields: [paymentId], references: [id])
+
+  @@unique([paymentId, eventId])
+}
+
+model Centre {
+  id                      String       @id @default(cuid())
+  code                    String       @unique
+  name                    String
+  district                String
+  seatsPerShift           Int
+  accessibleSeatsPerShift Int
+  scribeSeatsPerShift     Int
+  cancelled               Boolean      @default(false)
+  allocations             Allocation[]
+}
+
+model Allocation {
+  id          String    @id @default(cuid())
+  applicantId String    @unique
+  centreId    String
+  shift       Int
+  preference  Int
+  createdAt   DateTime  @default(now())
+  applicant   Applicant @relation(fields: [applicantId], references: [id])
+  centre      Centre    @relation(fields: [centreId], references: [id])
+
+  @@index([centreId, shift])
+}
+
+model AnswerKey {
+  id        String        @id @default(cuid())
+  version   Int           @unique
+  status    String
+  reason    String?
+  questions KeyQuestion[]
+  scores    Score[]
+  createdAt DateTime      @default(now())
+}
+
+model KeyQuestion {
+  id          String    @id @default(cuid())
+  answerKeyId String
+  shift       Int
+  question    Int
+  correct     String[]
+  dropped     Boolean   @default(false)
+  answerKey   AnswerKey @relation(fields: [answerKeyId], references: [id])
+
+  @@unique([answerKeyId, shift, question])
+}
+
+model AnswerSheet {
+  id          String      @id @default(cuid())
+  applicantId String
+  shift       Int
+  imageKey    String
+  checksum    String
+  status      SheetStatus @default(UPLOADED)
+  answers     Json
+  applicant   Applicant   @relation(fields: [applicantId], references: [id])
+  scores      Score[]
+  createdAt   DateTime    @default(now())
+
+  @@unique([applicantId, checksum])
+  @@index([status, createdAt])
+}
+
+model Score {
+  id               String      @id @default(cuid())
+  sheetId          String
+  answerKeyId      String
+  rawMark          Float
+  wrongAnswers     Int
+  normalizationVer Int
+  normalizedMark   Float?
+  sheet            AnswerSheet @relation(fields: [sheetId], references: [id])
+  answerKey        AnswerKey   @relation(fields: [answerKeyId], references: [id])
+  results          Result[]
+  createdAt        DateTime    @default(now())
+
+  @@unique([sheetId, answerKeyId, normalizationVer])
+}
+
+model ResultRevision {
+  id          String    @id @default(cuid())
+  revision    Int       @unique
+  status      String
+  reason      String?
+  publishAt   DateTime
+  publishedAt DateTime?
+  results     Result[]
+  createdAt   DateTime  @default(now())
+}
+
+model Result {
+  id             String         @id @default(cuid())
+  revisionId     String
+  applicantId    String
+  scoreId        String
+  normalizedMark Float
+  rank           Int
+  revision       ResultRevision @relation(fields: [revisionId], references: [id])
+  applicant      Applicant      @relation(fields: [applicantId], references: [id])
+  score          Score          @relation(fields: [scoreId], references: [id])
+
+  @@unique([revisionId, applicantId])
+  @@index([revisionId, rank])
+}
+
+model OutboxEvent {
+  id          String    @id @default(cuid())
+  type        String
+  version     Int       @default(1)
+  aggregateId String
+  payload     Json
+  occurredAt  DateTime  @default(now())
+  publishedAt DateTime?
+  attempts    Int       @default(0)
+
+  @@index([publishedAt, occurredAt])
+}
+
+model EventReceipt {
+  id          String   @id @default(cuid())
+  eventId     String   @unique
+  eventType   String
+  consumer    String
+  processedAt DateTime @default(now())
+}

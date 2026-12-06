@@ -1,0 +1,176 @@
+openapi: 3.1.0
+info:
+  title: ParikshaHub Demo API
+  version: 0.1.0
+  description: Local-only prototype API. No endpoint currently authenticates callers; do not expose publicly.
+servers:
+  - url: http://localhost:4000
+paths:
+  /api/health:
+    get:
+      summary: Check API and database health
+      responses:
+        "200":
+          description: Healthy
+  /api/applications:
+    post:
+      summary: Submit an application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, email, dateOfBirth, preferences]
+              properties:
+                fullName: { type: string, minLength: 2 }
+                email: { type: string, format: email }
+                dateOfBirth: { type: string, format: date-time }
+                preferences:
+                  type: array
+                  minItems: 3
+                  maxItems: 3
+                  items: { type: string }
+                wheelchair: { type: boolean, default: false }
+                needsScribe: { type: boolean, default: false }
+      responses:
+        "201": { description: Created application reference }
+        "400": { description: Invalid input }
+  /api/applications/{applicationNumber}:
+    parameters:
+      - $ref: "#/components/parameters/applicationNumber"
+    get:
+      summary: Look up own demo application status
+      responses:
+        "200": { description: Application, payment and allocation status }
+        "404": { description: Unknown application }
+  /api/applications/{applicationNumber}/payments:
+    parameters:
+      - $ref: "#/components/parameters/applicationNumber"
+    post:
+      summary: Create or retrieve one ₹500 payment intent
+      responses:
+        "200": { description: Reused or newly created payment intent }
+        "404": { description: Unknown application }
+        "409": { description: Fee waiver is active }
+  /api/payments/{paymentId}/callback:
+    post:
+      summary: Simulate an idempotent payment-gateway callback
+      parameters:
+        - in: path
+          name: paymentId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventId, status, gatewayRef]
+              properties:
+                eventId: { type: string }
+                status: { type: string, enum: [SUCCESS, FAILED] }
+                gatewayRef: { type: string }
+      responses:
+        "200": { description: Current payment state }
+        "404": { description: Unknown payment }
+  /api/board/overview:
+    get:
+      summary: Read demo board totals
+      responses:
+        "200": { description: Dashboard totals }
+  /api/board/applications:
+    get:
+      summary: List up to 100 demo applications
+      responses:
+        "200": { description: Application register }
+  /api/board/allocate:
+    post:
+      summary: Run a deterministic allocation
+      responses:
+        "200": { description: Assignment totals }
+  /api/board/sheets:
+    post:
+      summary: Ingest answer-sheet metadata (not image bytes)
+      responses:
+        "201": { description: Sheet status and identity }
+        "404": { description: Unknown application }
+        "409": { description: No matching shift allocation }
+  /api/board/score:
+    post:
+      summary: Score uploaded sheets against the latest final key
+      responses:
+        "200": { description: Scored and review counts }
+        "409": { description: No final key exists }
+  /api/board/answer-keys:
+    post:
+      summary: Publish a versioned provisional or final answer key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, status, reason, questions]
+              properties:
+                version: { type: integer, minimum: 1 }
+                status: { type: string, enum: [PROVISIONAL, FINAL] }
+                reason: { type: string, minLength: 5 }
+                questions:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [shift, question, correct]
+                    properties:
+                      shift: { type: integer, minimum: 1, maximum: 3 }
+                      question: { type: integer, minimum: 1, maximum: 150 }
+                      correct: { type: array, items: { type: string } }
+                      dropped: { type: boolean, default: false }
+      responses:
+        "201": { description: Created key version; a new final key supersedes the previous final version }
+        "400": { description: Invalid or duplicate question entries }
+        "409": { description: Version is not newer than existing keys }
+  /api/board/results/revisions:
+    post:
+      summary: Prepare and schedule a numbered result revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [publishAt, reason]
+              properties:
+                publishAt: { type: string, format: date-time }
+                reason: { type: string, minLength: 5 }
+      responses:
+        "201": { description: Scheduled result revision }
+        "409": { description: Scoring is incomplete }
+  /api/board/results/{revision}/publish:
+    post:
+      summary: Publish revision if its scheduled time has arrived
+      parameters:
+        - in: path
+          name: revision
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Publication state }
+        "409": { description: Publication time has not arrived }
+  /api/results/{applicationNumber}:
+    get:
+      summary: Read published demo result
+      parameters:
+        - $ref: "#/components/parameters/applicationNumber"
+      responses:
+        "200": { description: Published result, key version, revision reason and previous published mark when available }
+        "404": { description: Not published or not found }
+components:
+  parameters:
+    applicationNumber:
+      in: path
+      name: applicationNumber
+      required: true
+      schema: { type: string }

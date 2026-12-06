@@ -1,0 +1,19 @@
+{
+  "name": "parikshahub",
+  "private": true,
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,green \"npm run dev -w @parikshahub/api\" \"npm run dev -w @parikshahub/web\"",
+    "build": "npm run build -w @parikshahub/api && npm run build -w @parikshahub/web",
+    "test": "npm run test -w @parikshahub/api",
+    "db:generate": "npm run db:generate -w @parikshahub/api",
+    "db:migrate": "npm run db:migrate -w @parikshahub/api",
+    "db:seed": "npm run db:seed -w @parikshahub/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
